@@ -519,3 +519,29 @@ There's no design PNG for the nurse, so these screens follow the patterns of the
 - Corrections are offered on the open visit's vitals. Correcting a closed visit's vitals is allowed by the service (D-037) but has no screen yet.
 
 **Visit read.** `clinical.visit` now also returns the queue status, so the screen knows whether the patient has been sent on.
+
+## D-039 · Staff shell: sidebar, top bar and account menu
+2026-12-01 · Accepted · Project lead
+
+**Context.** The staff layout from M1 put the brand, name, role chip and Sign out in a single header above a plain sidebar. The design references (front desk, doctor, lab and pharmacy PNGs) show a full-height sidebar with the brand and icon links, and a slim top bar with the connection state and the signed-in person. As more workspaces arrive, every page inherits this shell, so it is settled now.
+
+**Decision.**
+- **Sidebar.** Full height and sticky on laptops: the brand (hospital name and "Staff portal") at the top, role links with an icon and a text label (never an icon alone), and a footer that says when the screen auto-locks. Below `md` it becomes a row above the page and the auto-lock note is hidden, to save space on tablets; the lock itself still applies.
+- **Icons are names, not components.** Nav items are built on the server and passed to the client `Sidebar`, so each item carries an icon name (`home`, `patients`, `queue`, `users`, `breakGlass`) mapped to an icon there.
+- **Top bar.** The live connection chip (all four states, rule 16) and the account menu.
+- **Account menu.** A button with initials, name and role opens a panel with **My account**, role switching (D-026) and **Sign out**. "My account" leaves the sidebar, which now holds only workspace links.
+  - It is a disclosure (`aria-expanded`, `aria-controls`), not an ARIA menu: the panel holds ordinary links and form buttons, reached with Tab.
+  - Escape closes it and returns focus to the button. Clicking or tabbing outside it, or navigating, closes it.
+  - The button's accessible name includes its visible name and role (WCAG 2.5.3), followed by "Account menu".
+  - Role switching and Sign out stay plain form posts; the server checks the role (D-026).
+- **Initials** skip a leading title (Dr, Mr, Mrs, Ms, Miss, Prof) and take the first and last words. They come from the staff member's display name, never a patient's.
+- **Lock screen.** A locked session still shows the brand and the connection chip above the lock form, never page content (D-025, rule 16).
+- **Nurse navigation.** The nurse's home link is labelled **Queue**, since the nurse home is today's queue (D-038); the page keeps its "Welcome" heading.
+
+**Deviations from the PNGs** (D-021):
+- **No patient search box in the top bar.** Each workspace's own patient search page uses the audited server-action search (D-033). A search box on every page would put patient lookups on screens with no reason for them.
+- **No notification bell.** Notifications aren't in the Phase 1 scope. New lab results get their own indicator with M4.
+- **No "Last synced" text yet.** It belongs to the availability layer (slice 8), with the offline cache it would describe. The chip already shows the connection state.
+- **The auto-lock note gives the setting** ("Auto-lock in 15 min"), not a live countdown. A ticking timer would distract, and it would be hard to make accessible.
+
+**Consequences.** E2E tests open the account menu before reaching My account, role switching or Sign out (`openAccountMenu` in `tests/e2e/fixtures.ts`), and a keyboard test covers opening, Escape, focus return and closing on Tab or navigation.

@@ -21,10 +21,13 @@ type Message = { type: "activity"; at: number } | { type: "lock" } | { type: "un
 export function IdleLock({
   idleMs,
   displayName,
+  lockedFrame,
   children,
 }: {
   idleMs: number;
   displayName: string;
+  /** Shown above the lock screen: brand and connection state, never page content. */
+  lockedFrame: ReactNode;
   children: ReactNode;
 }) {
   const router = useRouter();
@@ -102,7 +105,9 @@ export function IdleLock({
 
   if (locked) {
     return (
-      <LockScreen
+      <div className="flex min-h-dvh flex-col">
+        {lockedFrame}
+        <LockScreen
         displayName={displayName}
         onUnlocked={() => {
           lastInput.current = Date.now();
@@ -111,7 +116,8 @@ export function IdleLock({
           setLocked(false);
           router.refresh();
         }}
-      />
+        />
+      </div>
     );
   }
   return <>{children}</>;

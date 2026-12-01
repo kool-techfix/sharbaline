@@ -553,5 +553,6 @@
   "clinical.history.col.doctor": "Doctor",
   "clinical.history.col.diagnosis": "Diagnosis",
   "clinical.history.col.vitals": "Latest vitals",
-  "clinical.history.truncated": "Only the 50 most recent visits are shown."
+  "clinical.history.truncated": "Only the 50 most recent visits are shown.",
+  "staff.accountMenu": "Account menu"
 }

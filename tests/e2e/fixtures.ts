@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 /**
  * Synthetic e2e accounts, seeded by scripts/e2e/server.ts into a throwaway database.
  * One account per scenario: TOTP replay protection and lockout are per account, so sharing
@@ -49,3 +50,12 @@ export const E2E_PATIENT = { surname: "Kolavendu", firstName: "Temisaro", dateOf
 
 /** A synthetic patient seeded into today's queue for the nurse test (made-up name, no other test uses it). */
 export const E2E_NURSE_PATIENT = { surname: "Abiodara", firstName: "Kesiena", dateOfBirth: "1991-02-14" };
+
+/**
+ * Opens the account menu in the top bar (D-039), where My account, role switching and Sign out
+ * live. Its accessible name is the visible name and role plus "Account menu".
+ */
+export async function openAccountMenu(page: Page) {
+  const button = page.getByRole("button", { name: /Account menu$/ });
+  if ((await button.getAttribute("aria-expanded")) !== "true") await button.click();
+}

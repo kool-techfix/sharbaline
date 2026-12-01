@@ -1,7 +1,14 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { Secret, TOTP } from "otpauth";
-import { E2E_IDLE_SECONDS, E2E_PASSWORD, E2E_RECOVERY_CODES, E2E_TOTP_SECRET, E2E_USERS } from "./fixtures";
+import {
+  E2E_IDLE_SECONDS,
+  E2E_PASSWORD,
+  E2E_RECOVERY_CODES,
+  E2E_TOTP_SECRET,
+  E2E_USERS,
+  openAccountMenu,
+} from "./fixtures";
 
 const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
 
@@ -114,6 +121,7 @@ test.describe("sign-in", () => {
     await page.goto("/login");
     await enterCredentials(page, E2E_USERS.frontDesk.staffId);
     await expect(page).toHaveURL(/\/front-desk$/);
+    await openAccountMenu(page);
     await page.getByRole("button", { name: "Sign out" }).click();
     await expect(page).toHaveURL(/\/login\?reason=signed_out$/);
     await expect(page.getByRole("status").filter({ hasText: "You've been signed out." })).toBeVisible();
