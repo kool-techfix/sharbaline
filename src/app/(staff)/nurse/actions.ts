@@ -1,13 +1,13 @@
 "use server";
 
 import { actAsCaller, type ActionResult } from "@/server/http/action-result";
-import { changeAllergy, recordAllergy } from "@/server/services/clinical/allergies";
 import { openVisit, sendToDoctor } from "@/server/services/clinical/visits";
 import { correctVitals, recordVitals, type Measurements } from "@/server/services/clinical/vitals";
 import { searchPatients, type SearchResult } from "@/server/services/patients/records";
 
 /*
- * Nurse actions (M3, D-037). Every export here is a public endpoint: each acts as the signed-in
+ * Nurse actions (M3, D-037); allergy actions are shared with doctors in
+ * _components/clinical/actions.ts. Every export here is a public endpoint: each acts as the signed-in
  * caller, and the service checks the role, validates, audits and runs in a transaction.
  * Ids are generated in the browser, so a retry after a dropped connection is the same request.
  */
@@ -48,29 +48,4 @@ export async function fixVitals(input: {
   measurements: Measurements | null;
 }): Promise<ActionResult<{ struckOut: boolean }>> {
   return actAsCaller((ctx) => correctVitals(ctx, input), (value) => ({ struckOut: value.struckOut }));
-}
-
-export async function addAllergy(
-  input:
-    | {
-        id: string;
-        patientId: string;
-        kind: "allergy";
-        allergen: string;
-        reaction: string | null;
-        severity: "mild" | "moderate" | "severe" | "unknown";
-      }
-    | { id: string; patientId: string; kind: "no_known_allergies" },
-): Promise<ActionResult<{ allergyId: string }>> {
-  return actAsCaller((ctx) => recordAllergy(ctx, input), (value) => ({ allergyId: value.allergyId }));
-}
-
-export async function updateAllergy(input: {
-  id: string;
-  patientId: string;
-  supersedesId: string;
-  status: "active" | "resolved" | "entered_in_error";
-  reason: string | null;
-}): Promise<ActionResult<{ allergyId: string }>> {
-  return actAsCaller((ctx) => changeAllergy(ctx, input), (value) => ({ allergyId: value.allergyId }));
 }

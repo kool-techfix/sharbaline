@@ -33,6 +33,9 @@ export const E2E_USERS = {
   adminReviewer: { staffId: "e2e.admin.review", displayName: "E2E Admin Reviewer", role: "admin", enrolled: true },
   nurseVisits: { staffId: "e2e.nurse.visits", displayName: "E2E Visits Nurse", role: "nurse", enrolled: false },
   nurseMfaSetup: { staffId: "e2e.nurse.mfa", displayName: "E2E MFA Nurse", role: "nurse", enrolled: false },
+  doctorConsult: { staffId: "e2e.doctor.consult", displayName: "E2E Consult Doctor", role: "doctor", enrolled: true },
+  doctorConflictA: { staffId: "e2e.doctor.a", displayName: "E2E Doctor Adebayo", role: "doctor", enrolled: true },
+  doctorConflictB: { staffId: "e2e.doctor.b", displayName: "E2E Doctor Bello", role: "doctor", enrolled: true },
   nurseAndLab: {
     staffId: "e2e.nurse.lab",
     displayName: "E2E Nurse Lab",
@@ -50,6 +53,15 @@ export const E2E_PATIENT = { surname: "Kolavendu", firstName: "Temisaro", dateOf
 
 /** A synthetic patient seeded into today's queue for the nurse test (made-up name, no other test uses it). */
 export const E2E_NURSE_PATIENT = { surname: "Abiodara", firstName: "Kesiena", dateOfBirth: "1991-02-14" };
+
+/**
+ * A synthetic patient for the doctor test: queued, seen by a nurse (vitals recorded) and sent on
+ * to the doctor (made-up name, no other test uses it).
+ */
+export const E2E_DOCTOR_PATIENT = { surname: "Ekwuruke", firstName: "Oyindasola", dateOfBirth: "1979-11-03" };
+
+/** A synthetic patient with an open visit, for two doctors saving notes at once (made-up name). */
+export const E2E_CONFLICT_PATIENT = { surname: "Tamunodiri", firstName: "Ebiere", dateOfBirth: "1985-07-21" };
 
 /**
  * Opens the account menu in the top bar (D-039), where My account, role switching and Sign out
