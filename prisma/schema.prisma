@@ -96,10 +96,11 @@ model User {
   createdById        String?   @map("created_by_id") @db.Uuid
   updatedAt          DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  roles         UserRole[]
-  mfaSecrets    MfaSecret[]
-  recoveryCodes RecoveryCode[]
-  sessions      Session[]
+  roles          UserRole[]
+  mfaSecrets     MfaSecret[]
+  recoveryCodes  RecoveryCode[]
+  sessions       Session[]
+  localDraftKeys LocalDraftKey[]
 
   @@map("user")
 }
@@ -194,7 +195,8 @@ model Device {
   firstSeenAt DateTime @default(now()) @map("first_seen_at") @db.Timestamptz(6)
   lastSeenAt  DateTime @default(now()) @map("last_seen_at") @db.Timestamptz(6)
 
-  sessions Session[]
+  sessions       Session[]
+  localDraftKeys LocalDraftKey[]
 
   @@map("device")
 }
@@ -553,4 +555,23 @@ model NoteDraft {
 
   @@id([visitId, userId])
   @@map("note_draft")
+}
+
+/// Per user and device: what the key for that browser's encrypted local drafts is derived from
+/// (D-041). The key itself is never stored: HKDF(LOCAL_DRAFT_KEY, salt, user|device). Deleting
+/// the row destroys the key, which makes the device's local copies unreadable (sign-out,
+/// disable, revoke). Mutable, not clinical.
+model LocalDraftKey {
+  userId       String   @map("user_id") @db.Uuid
+  deviceId     String   @map("device_id") @db.Uuid
+  salt         Bytes
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  lastIssuedAt DateTime @map("last_issued_at") @db.Timestamptz(6)
+  expiresAt    DateTime @map("expires_at") @db.Timestamptz(6)
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Restrict)
+
+  @@id([userId, deviceId])
+  @@map("local_draft_key")
 }

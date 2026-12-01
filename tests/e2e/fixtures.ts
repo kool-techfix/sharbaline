@@ -36,6 +36,7 @@ export const E2E_USERS = {
   doctorConsult: { staffId: "e2e.doctor.consult", displayName: "E2E Consult Doctor", role: "doctor", enrolled: true },
   doctorConflictA: { staffId: "e2e.doctor.a", displayName: "E2E Doctor Adebayo", role: "doctor", enrolled: true },
   doctorConflictB: { staffId: "e2e.doctor.b", displayName: "E2E Doctor Bello", role: "doctor", enrolled: true },
+  doctorOffline: { staffId: "e2e.doctor.offline", displayName: "E2E Offline Doctor", role: "doctor", enrolled: true },
   nurseAndLab: {
     staffId: "e2e.nurse.lab",
     displayName: "E2E Nurse Lab",
@@ -62,6 +63,9 @@ export const E2E_DOCTOR_PATIENT = { surname: "Ekwuruke", firstName: "Oyindasola"
 
 /** A synthetic patient with an open visit, for two doctors saving notes at once (made-up name). */
 export const E2E_CONFLICT_PATIENT = { surname: "Tamunodiri", firstName: "Ebiere", dateOfBirth: "1985-07-21" };
+
+/** A synthetic patient with an open visit, for the local-draft test (made-up name, D-041). */
+export const E2E_LOCAL_DRAFT_PATIENT = { surname: "Odunwaye", firstName: "Chibuzo", dateOfBirth: "1972-04-17" };
 
 /**
  * Opens the account menu in the top bar (D-039), where My account, role switching and Sign out

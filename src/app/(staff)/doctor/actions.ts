@@ -4,6 +4,7 @@ import { actAsCaller, type ActionResult } from "@/server/http/action-result";
 import { discardNoteDraft, saveNote, saveNoteDraft, type NoteFields } from "@/server/services/clinical/notes";
 import { closeVisit, openVisit, takeVisit } from "@/server/services/clinical/visits";
 import { searchPatients, type SearchResult } from "@/server/services/patients/records";
+import { getLocalDraftKey } from "@/server/services/auth/local-draft-key";
 
 /*
  * Doctor actions (M3, D-037, D-040); allergy actions are shared with nurses in
@@ -63,4 +64,13 @@ export async function discardDraft(input: { visitId: string; patientId: string }
 
 export async function finishVisit(input: { visitId: string; patientId: string }): Promise<ActionResult<{ alreadyClosed: boolean }>> {
   return actAsCaller((ctx) => closeVisit(ctx, input), (value) => value);
+}
+
+/**
+ * The key for this computer's encrypted local drafts (D-041). The browser keeps it in memory
+ * only; null when there is none to give (e.g. a session without a device).
+ */
+export async function localDraftKey(): Promise<{ key: string; userId: string } | null> {
+  const result = await actAsCaller((ctx) => getLocalDraftKey(ctx, {}), (value) => ({ key: value.key, userId: value.userId }));
+  return result.ok ? result.data : null;
 }

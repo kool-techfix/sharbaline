@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { forgetDraftKey } from "@/lib/offline/draft-key";
 import { lockScreen, reportActivity } from "../actions";
 import { LockScreen } from "./LockScreen";
 
@@ -21,11 +22,13 @@ type Message = { type: "activity"; at: number } | { type: "lock" } | { type: "un
 export function IdleLock({
   idleMs,
   displayName,
+  userId,
   lockedFrame,
   children,
 }: {
   idleMs: number;
   displayName: string;
+  userId: string;
   /** Shown above the lock screen: brand and connection state, never page content. */
   lockedFrame: ReactNode;
   children: ReactNode;
@@ -103,12 +106,19 @@ export function IdleLock({
     return () => clearInterval(timer);
   }, []);
 
+  // Locked: the page unmounts (the note editor writes its local copy as it goes) and the key
+  // for local drafts is dropped from memory; it is fetched again after unlocking (D-041).
+  useEffect(() => {
+    if (locked) forgetDraftKey();
+  }, [locked]);
+
   if (locked) {
     return (
       <div className="flex min-h-dvh flex-col">
         {lockedFrame}
         <LockScreen
         displayName={displayName}
+        userId={userId}
         onUnlocked={() => {
           lastInput.current = Date.now();
           lastReport.current = Date.now();

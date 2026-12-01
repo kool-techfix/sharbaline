@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { autosaveReducer, autosaveStatus, initialAutosave, needsSave, type AutosaveEvent, type AutosaveState } from "./autosave";
+import { autosaveReducer, autosaveStatus, initialAutosave, needsLocalCopy, needsSave, type AutosaveEvent, type AutosaveState } from "./autosave";
 
 const at = new Date("2026-12-01T09:00:00Z");
 const run = (events: AutosaveEvent[], from: AutosaveState = initialAutosave()) => events.reduce(autosaveReducer, from);
@@ -56,5 +56,24 @@ describe("autosave", () => {
     const reset = run([{ type: "edit" }, { type: "edit" }, { type: "reset" }]);
     expect(needsSave(reset)).toBe(false);
     expect(autosaveStatus(reset)).toBe("unchanged");
+  });
+
+  it("shows typing as safe on this computer while the server can't be reached (D-041)", () => {
+    const failed = run([{ type: "edit" }, { type: "send" }, { type: "failed", error: "unreachable" }]);
+    expect(needsLocalCopy(failed)).toBe(true);
+    const stored = autosaveReducer(failed, { type: "stored", revision: failed.revision });
+    expect(autosaveStatus(stored)).toBe("local");
+    expect(needsLocalCopy(stored)).toBe(false);
+    // More typing that isn't stored yet is not safe anywhere.
+    expect(autosaveStatus(autosaveReducer(stored, { type: "edit" }))).toBe("failed");
+    // A refusal is never "saved locally": the server rejected it, so it needs attention.
+    const refused = run([{ type: "edit" }, { type: "stored", revision: 1 }, { type: "send" }, { type: "failed", error: "refused" }]);
+    expect(autosaveStatus(refused)).toBe("failed");
+  });
+
+  it("a revision the server already has needs no local copy", () => {
+    const saved = run([{ type: "edit" }, { type: "send" }, { type: "saved", revision: 1, at }]);
+    expect(needsLocalCopy(saved)).toBe(false);
+    expect(autosaveReducer(saved, { type: "stored", revision: 0 }).storedRevision).toBe(0);
   });
 });

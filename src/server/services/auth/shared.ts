@@ -135,6 +135,7 @@ export async function pruneThrottle(tx: Tx, now: Date): Promise<number> {
 export interface LockedSession {
   id: string;
   userId: string;
+  deviceId: string | null;
   activeRole: Role;
   stage: SessionStage;
   stageExpiresAt: Date | null;
@@ -158,6 +159,7 @@ export async function lockSessionByToken(tx: Tx, token: string): Promise<LockedS
   return {
     id: row.id,
     userId: row.userId,
+    deviceId: row.deviceId,
     activeRole: row.activeRole,
     stage: row.stage,
     stageExpiresAt: row.stageExpiresAt,
@@ -275,6 +277,31 @@ export async function revokeUserSessions(
       ...(options.exceptSessionId ? { id: { not: options.exceptSessionId } } : {}),
     },
     data: { revokedAt: now, revokedReason: reason, revokedById: options.byUserId ?? null },
+  });
+  // Signed out everywhere (disable, roles changed, admin revoke, password change or reset):
+  // every device's local-draft key goes too, except the one still signed in (D-041).
+  const kept = options.exceptSessionId
+    ? (await tx.session.findUnique({ where: { id: options.exceptSessionId }, select: { deviceId: true } }))?.deviceId
+    : null;
+  await destroyLocalDraftKeys(tx, userId, kept ? { exceptDeviceId: kept } : {});
+  return count;
+}
+
+/**
+ * Destroy local-draft keys (D-041): deleting the row destroys the key, so whatever that device
+ * holds encrypted can never be read again, even if its browser never ran its own cleanup.
+ */
+export async function destroyLocalDraftKeys(
+  tx: Tx,
+  userId: string,
+  scope: { deviceId?: string; exceptDeviceId?: string } = {},
+): Promise<number> {
+  const { count } = await tx.localDraftKey.deleteMany({
+    where: {
+      userId,
+      ...(scope.deviceId ? { deviceId: scope.deviceId } : {}),
+      ...(scope.exceptDeviceId ? { deviceId: { not: scope.exceptDeviceId } } : {}),
+    },
   });
   return count;
 }

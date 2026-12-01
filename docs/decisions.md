@@ -586,7 +586,7 @@ If no doctor has taken the open visit, **Take over this visit** is offered. That
 
 **URLs** carry only opaque ids and fixed words (`?note=saved|conflict|discarded`, `?visit=closed`), which show a status message after the page reloads (rule 2).
 
-**The idle lock needs no change.** The lock removes the page, but autosave runs two seconds after typing stops, and the lock comes after 10 idle minutes, so nothing typed is lost to the lock. The one way to lose typing is autosave failing because the server can't be reached. That is the encrypted local draft (D-013), which comes in the next PR.
+**The idle lock needs no change.** The lock removes the page, but autosave runs two seconds after typing stops, and the lock comes after 10 idle minutes, so nothing typed is lost to the lock. The one way to lose typing is autosave failing because the server can't be reached. That is the encrypted local draft (D-013), built in D-041.
 
 **Deviations from the PNG** (D-021):
 - No Test orders or Prescriptions tabs and no "Send to pharmacy and lab" button. These arrive with M4 and M5b.
@@ -594,3 +594,39 @@ If no doctor has taken the open visit, **Take over this visit** is offered. That
 - No top-bar patient search, bell or "Last synced" (D-039).
 - Five note fields instead of one box (see above).
 - No "Sample record" or "Access is logged" labels. Every read is audited by the services anyway (rule 7).
+
+## D-041 · Encrypted local drafts: the server holds the key
+2026-12-01 · Accepted · Project lead
+
+**Context.** Scope §7.1 says drafts are saved locally when the server can't be reached, and M3's acceptance test is "kill the browser mid-note, the draft is restored" (D-013). Rule 17: anything kept on a device is encrypted, role-scoped, expires and is wiped on sign-out. Until the service worker arrives (slice 8), a reopened browser can't load the app without the server, so a local draft only ever needs to be **written** without the server; it is **read** back once the server answers again.
+
+**Decision: the server holds one key per user and device.**
+- The browser asks for the key (`auth.local_draft_key`, audited, never containing the key) and keeps it in the tab's memory only, imported as a non-extractable WebCrypto key. It is dropped on idle lock and sign-out, and fetched again after unlock.
+- The server never stores the key. It derives it as HKDF-SHA256 over a new secret, `LOCAL_DRAFT_KEY`, with a random 32-byte salt kept in `local_draft_key` per user and device, bound to both ids. Deleting the row destroys the key.
+- The device is the one recorded on the session at sign-in, not the cookie on the request.
+- Doctor only for now (`consultation_notes:create`); lab joins with result drafts (M4).
+
+Rejected:
+- **A key made in the browser and kept in IndexedDB:** the key sits on the same disk as the data, so a copied profile opens everything, and wiping depends on the browser running its cleanup.
+- **A key from the password:** the password is only typed at sign-in and unlock, so a reload would need it again just to restore a draft, and a password change would orphan every draft.
+
+**What's stored on the computer** (`src/lib/offline/`): one IndexedDB entry per user, kind and record (`user:note:visit`, opaque ids only). The text is sealed with AES-256-GCM, a fresh IV every write, and the slot as additional data so an entry can't be moved under another patient. An entry exists only while typing hasn't reached the server.
+
+**How the note editor uses it:**
+- Typing is written locally 0.5 s after each pause, whether or not the server is up, so a crash inside the 2 s autosave gap loses nothing. The copy is removed once the server confirms that revision.
+- When the server can't be reached, the indicator says "Saved on this computer. It will be sent when the server is back." (text and icon). When the connection returns, what's waiting is sent at once.
+- On opening, a copy typed on top of exactly the server's current draft is restored automatically, with a notice. If the server's draft or note moved on meanwhile (another computer, a new version), the doctor chooses which text to keep. A copy that says the same as the server, or can't be opened, is dropped silently.
+
+**Expiry and wipe:**
+- The key expires 24 h after it was last handed out; after that the device gets a new key, so older copies can't be read. Each entry also expires 24 h after it was written. 24 h rather than the 12 h shift, so a crash near the end of a shift can be restored at the next sign-in.
+- **Sign-out** deletes that device's key on the server and the browser deletes the database. If typing is still unsent, sign-out warns first ("…will be lost"). Signing out needs the server, so it says so when the server can't be reached.
+- **Disabling an account, changing its roles, an admin revoke, or a password reset or change** ends its sessions and deletes the keys for all its devices (keeping only the current device on a self-service change). This is the **remote wipe** the scope marks [CONFIRM mechanism]: a lost laptop's drafts become unreadable as soon as the admin revokes the user's sessions, whether or not the laptop ever comes online again. To confirm with the client.
+
+**Accepted risks:**
+- A doctor whose browser died with unsent typing loses it after 24 h, or as soon as they sign out elsewhere or are revoked, without a warning.
+- Another user's entries on a shared workstation stay until they expire. They can't be opened and are never shown.
+- Two tabs on the same visit: the last local write wins; the server draft settles it.
+
+**Deploy:** production needs `LOCAL_DRAFT_KEY` (32 bytes, base64). Back it up with the other server secrets (`docs/runbooks/auth-key-backup.md`); losing it only loses typing that never reached the server.
+
+**Not in this change:** the service worker and the read-only cache of recent patients (slice 8), and prescription and lab-result drafts, which will use the same store.
