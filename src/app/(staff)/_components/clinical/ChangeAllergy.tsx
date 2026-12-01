@@ -8,8 +8,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { t } from "@/lib/i18n";
 import { uuidv7 } from "@/lib/ids";
-import { FieldError, RadioCards } from "../../_components/RadioCards";
-import { updateAllergy } from "../actions";
+import { FieldError, RadioCards } from "../RadioCards";
+import { updateAllergy } from "./actions";
 
 type Status = "active" | "resolved" | "entered_in_error";
 

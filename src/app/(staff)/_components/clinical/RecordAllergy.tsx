@@ -9,8 +9,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { t } from "@/lib/i18n";
 import { uuidv7 } from "@/lib/ids";
-import { FieldError, RadioCards } from "../../_components/RadioCards";
-import { addAllergy } from "../actions";
+import { FieldError, RadioCards } from "../RadioCards";
+import { addAllergy } from "./actions";
 
 type Severity = "mild" | "moderate" | "severe" | "unknown";
 const SEVERITIES: Severity[] = ["mild", "moderate", "severe", "unknown"];

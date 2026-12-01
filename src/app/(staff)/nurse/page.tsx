@@ -1,26 +1,13 @@
 import Link from "next/link";
-import {
-  Table,
-  TableBody,
-  TableCaption,
-  TableCell,
-  TableHead,
-  TableHeaderCell,
-  TableRow,
-} from "@/components/ui/table";
 import { t, tPlural } from "@/lib/i18n";
-import { formatHospitalTime } from "@/lib/time";
 import { requestContext } from "@/server/http/context";
 import { actorOf, requireRole } from "@/server/http/guard";
 import { listQueue } from "@/server/services/queue/queue";
-import { ageLabel, calendarDate, displayName, sexLabel } from "../_components/patients/format";
-import { QueueStatusChip } from "@/app/(staff)/_components/QueueStatusChip";
+import { calendarDate } from "../_components/patients/format";
+import { QueueTable, queueLinkClass } from "../_components/QueueTable";
 import { StartVisit } from "./_components/StartVisit";
 
 export const dynamic = "force-dynamic";
-
-const openLink =
-  "inline-flex min-h-11 items-center rounded-md border border-primary bg-surface px-4 font-semibold text-primary hover:bg-primary-soft";
 
 /**
  * Nurse home: today's queue (M3, D-037). A waiting patient is started from here, which opens a
@@ -63,58 +50,19 @@ export default async function NurseHomePage() {
         ) : null}
 
         {entries.length > 0 ? (
-          <Table>
-            <TableCaption>{t("queue.title")}</TableCaption>
-            <TableHead>
-              <TableRow>
-                <TableHeaderCell>{t("queue.col.position")}</TableHeaderCell>
-                <TableHeaderCell>{t("patients.col.name")}</TableHeaderCell>
-                <TableHeaderCell>{t("patients.col.number")}</TableHeaderCell>
-                <TableHeaderCell>{t("queue.col.patient")}</TableHeaderCell>
-                <TableHeaderCell>{t("queue.col.added")}</TableHeaderCell>
-                <TableHeaderCell>{t("queue.col.status")}</TableHeaderCell>
-                <TableHeaderCell>
-                  <span className="sr-only">{t("queue.col.actions")}</span>
-                </TableHeaderCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {entries.map((entry) => {
-                const name = displayName(entry.patient);
-                const href = `/nurse/patients/${entry.patient.id}`;
-                return (
-                  <TableRow key={entry.id}>
-                    <TableCell className="text-lg font-bold">{entry.position}</TableCell>
-                    <TableCell>
-                      <Link
-                        href={href}
-                        className="inline-flex min-h-11 items-center font-semibold text-primary underline underline-offset-4"
-                      >
-                        {name}
-                      </Link>
-                    </TableCell>
-                    <TableCell className="font-mono">{entry.patient.patientNumber}</TableCell>
-                    <TableCell>
-                      {sexLabel(entry.patient.sex)} · {ageLabel(entry.patient)}
-                    </TableCell>
-                    <TableCell>{formatHospitalTime(entry.addedAt)}</TableCell>
-                    <TableCell>
-                      <QueueStatusChip status={entry.status} />
-                    </TableCell>
-                    <TableCell>
-                      {entry.status === "waiting" ? (
-                        <StartVisit patientId={entry.patient.id} name={name} />
-                      ) : entry.status === "with_nurse" ? (
-                        <Link href={href} className={openLink} aria-label={t("nurse.queue.continueFor", { name })}>
-                          {t("nurse.queue.continue")}
-                        </Link>
-                      ) : null}
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
+          <QueueTable
+            entries={entries}
+            recordPath="/nurse/patients"
+            action={(entry, name, href) =>
+              entry.status === "waiting" ? (
+                <StartVisit patientId={entry.patient.id} name={name} />
+              ) : entry.status === "with_nurse" ? (
+                <Link href={href} className={queueLinkClass} aria-label={t("nurse.queue.continueFor", { name })}>
+                  {t("nurse.queue.continue")}
+                </Link>
+              ) : null
+            }
+          />
         ) : null}
       </section>
     </section>

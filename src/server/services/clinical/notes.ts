@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { NOTE_FIELD_MAX, NOTE_FIELDS, type NoteField } from "@/lib/domain/notes";
 import { defineService } from "@/server/kernel/define-service";
 import { fail, ok, type Outcome } from "@/server/kernel/outcome";
 import { actorId } from "../patients/shared";
@@ -12,10 +13,9 @@ import { loadVisit, optionalText } from "./shared";
  * overwritten. Autosaves go to a per-user draft (D-011), deleted once a version is saved.
  */
 
-export const NOTE_FIELDS = ["presentingComplaint", "history", "examination", "diagnosisText", "plan"] as const;
-export type NoteField = (typeof NOTE_FIELDS)[number];
+export { NOTE_FIELDS, type NoteField };
 
-const MAX = 10_000;
+const MAX = NOTE_FIELD_MAX;
 
 export const noteFieldsSchema = z.object({
   presentingComplaint: optionalText(MAX),
