@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { Secret, TOTP } from "otpauth";
-import { E2E_PASSWORD, E2E_TOTP_SECRET, E2E_USERS } from "./fixtures";
+import { E2E_PASSWORD, E2E_TOTP_SECRET, E2E_USERS, openAccountMenu } from "./fixtures";
 
 const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
 
@@ -82,6 +82,7 @@ test.describe("My account", () => {
   test("a nurse sets up an optional authenticator, then sign-in asks for a code", async ({ page }) => {
     await signIn(page, E2E_USERS.nurseMfaSetup.staffId);
     await expect(page).toHaveURL(/\/nurse$/, { timeout: 15_000 });
+    await openAccountMenu(page);
     await page.getByRole("link", { name: "My account" }).click();
     await expect(page.getByRole("heading", { name: "My account" })).toBeVisible();
     await expectNoAxeViolations(page);
@@ -99,6 +100,7 @@ test.describe("My account", () => {
     await page.getByRole("button", { name: "Done" }).click();
     await expect(page.getByText("Authenticator on")).toBeVisible();
 
+    await openAccountMenu(page);
     await page.getByRole("button", { name: "Sign out" }).click();
     await signIn(page, E2E_USERS.nurseMfaSetup.staffId);
     await expect(page.getByRole("heading", { name: "Verify it's you" })).toBeVisible();
