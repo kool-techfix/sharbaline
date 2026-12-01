@@ -1,11 +1,12 @@
-# Runbook: sign-in secrets (AUTH_HMAC_KEY, MFA_ENCRYPTION_KEY)
+# Runbook: server secrets (AUTH_HMAC_KEY, MFA_ENCRYPTION_KEY, LOCAL_DRAFT_KEY)
 
-These two keys live in the server's environment, **not** in the database.
+These keys live in the server's environment, **not** in the database.
 
 | Key | If lost |
 |---|---|
 | `MFA_ENCRYPTION_KEY` | Every authenticator becomes unreadable. Every doctor, pharmacist and admin must have their MFA reset and re-enrol. |
 | `AUTH_HMAC_KEY` | All recovery codes stop working, and lockout counters reset. Nobody is locked out of their password, but recovery codes must be reissued (MFA reset). |
+| `LOCAL_DRAFT_KEY` | Typing that is saved only on a workstation (it never reached the server) can no longer be read and is dropped. Nothing in the record is affected (D-041). |
 
 **Rules**
 - Generate each with `openssl rand -base64 32` at installation.

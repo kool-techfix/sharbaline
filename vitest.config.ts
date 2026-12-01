@@ -19,6 +19,7 @@ export default defineConfig({
       AUTH_HMAC_KEY: Buffer.alloc(32, 7).toString("base64"),
       MFA_ENCRYPTION_KEY: Buffer.alloc(32, 9).toString("base64"),
       MFA_ENCRYPTION_KEY_VERSION: "1",
+      LOCAL_DRAFT_KEY: Buffer.alloc(32, 5).toString("base64"),
     },
     projects: [
       {

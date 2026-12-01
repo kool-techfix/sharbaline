@@ -12,6 +12,7 @@ import { freePort } from "../db/free-port";
 import {
   E2E_CONFLICT_PATIENT,
   E2E_DOCTOR_PATIENT,
+  E2E_LOCAL_DRAFT_PATIENT,
   E2E_IDLE_SECONDS,
   E2E_PASSWORD,
   E2E_NURSE_PATIENT,
@@ -39,6 +40,7 @@ const appEnv = {
   AUTH_HMAC_KEY: randomBytes(32).toString("base64"),
   MFA_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
   MFA_ENCRYPTION_KEY_VERSION: "1",
+  LOCAL_DRAFT_KEY: randomBytes(32).toString("base64"),
   SESSION_IDLE_SECONDS_OVERRIDE: String(E2E_IDLE_SECONDS),
   // Required in production; no proxy here, so requests carry no X-Forwarded-For and IP is null.
   TRUST_PROXY_HEADERS: "true",
@@ -191,6 +193,13 @@ expectOk(await sendToDoctor(nurseCtx(), { visitId: doctorVisit.visitId, patientI
 const conflictPatientId = await seedPatient(E2E_CONFLICT_PATIENT, "female");
 expectOk(
   await openVisit(nurseCtx(), { id: uuidv7(), patientId: conflictPatientId, visitType: "outpatient" }, db),
+  "opening a visit",
+);
+
+// A doctor's note typed while the server is unreachable, kept on the computer (D-041).
+const localDraftPatientId = await seedPatient(E2E_LOCAL_DRAFT_PATIENT, "male");
+expectOk(
+  await openVisit(nurseCtx(), { id: uuidv7(), patientId: localDraftPatientId, visitType: "outpatient" }, db),
   "opening a visit",
 );
 await db.$disconnect();

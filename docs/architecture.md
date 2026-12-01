@@ -46,7 +46,8 @@ Status: v0.1, approved for slice 0 · Companion to `scope.md` (requirements) and
     validation/    Zod schemas shared by forms and services (no server imports)
     domain/        pure rules: Damm check digit, availability, FEFO allocation,
                    duplicate scoring, Lagos dates
-    offline/       connection-state machine, encrypted IndexedDB cache, local draft store
+    offline/       encrypted local draft store (crypto, IndexedDB, in-memory key; D-041);
+                   later the encrypted read cache (slice 8)
     i18n/
   messages/en.json
   sw.ts            service worker
@@ -92,6 +93,9 @@ Session           id, token_hash UNIQUE, user_id, device_id?, active_role, stage
                   last_activity_at (user input only), last_seen_at, locked_at?, unlock_failures,
                   expires_at (12 h), revoked_at?, revoked_reason?, revoked_by_id?
 Device            id, label?, user_agent, first_seen_at, last_seen_at
+LocalDraftKey     PK(user_id, device_id), salt (32 bytes), created_at, last_issued_at,
+                  expires_at (24 h after last issue). The key for that browser's encrypted
+                  local drafts is HKDF(LOCAL_DRAFT_KEY, salt); deleting the row destroys it (D-041)
 LoginThrottle     key_hash PK (HMAC of account or typed identifier), failed_count,
                   first_failed_at?, locked_until?
 AuditLog [AO]     id, seq (chain order), occurred_at, actor_user_id, actor_role, session_id,

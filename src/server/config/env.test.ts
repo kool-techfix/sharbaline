@@ -8,6 +8,7 @@ const valid = {
   HOSPITAL_NAME: "Demo Hospital",
   AUTH_HMAC_KEY: Buffer.alloc(32, 1).toString("base64"),
   MFA_ENCRYPTION_KEY: Buffer.alloc(32, 2).toString("base64"),
+  LOCAL_DRAFT_KEY: Buffer.alloc(32, 3).toString("base64"),
 };
 const production = {
   ...valid,
@@ -44,6 +45,11 @@ describe("parseServerEnv", () => {
       /MFA_ENCRYPTION_KEY/,
     );
     expect(() => parseServerEnv({ ...valid, AUTH_HMAC_KEY: "c2hvcnQ=" })).toThrow(/AUTH_HMAC_KEY/);
+  });
+
+  it("requires a 32-byte local draft key (D-041)", () => {
+    expect(() => parseServerEnv({ ...valid, LOCAL_DRAFT_KEY: undefined })).toThrow(/LOCAL_DRAFT_KEY/);
+    expect(() => parseServerEnv({ ...valid, LOCAL_DRAFT_KEY: Buffer.alloc(48).toString("base64") })).toThrow(/LOCAL_DRAFT_KEY/);
   });
 
   it("only lets the idle override shorten the timeout", () => {

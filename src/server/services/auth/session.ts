@@ -23,6 +23,7 @@ import {
   advanceSession,
   auditActorFor,
   clearThrottle,
+  destroyLocalDraftKeys,
   lockSessionByToken,
   lockThrottle,
   revokeSession,
@@ -164,6 +165,8 @@ export const logout = defineService({
     const session = await lockSessionByToken(tx, input.token);
     if (!session) return ok(null);
     await revokeSession(tx, session.id, "logout", new Date());
+    // Signing out wipes this device's local drafts by destroying their key (rule 17, D-041).
+    if (session.deviceId) await destroyLocalDraftKeys(tx, session.userId, { deviceId: session.deviceId });
     return ok(null, { auditActor: auditActorFor(session.user, session.activeRole, session.id) });
   },
   audit: { resourceType: "session" },

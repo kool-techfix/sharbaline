@@ -7,7 +7,8 @@ import { PasswordField } from "@/components/PasswordField";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { t } from "@/lib/i18n";
-import { signOut, unlockScreen } from "../actions";
+import { unlockScreen } from "../actions";
+import { SignOutButton } from "./SignOutButton";
 
 const SIGNED_OUT_CODES = ["session_invalid", "unlock_failed_signed_out", "locked"];
 
@@ -15,7 +16,15 @@ const SIGNED_OUT_CODES = ["session_invalid", "unlock_failed_signed_out", "locked
  * Replaces the page while locked: the page's content is unmounted, not just covered, so no
  * patient information stays on screen or in the DOM. Password only (M1 proposal c).
  */
-export function LockScreen({ displayName, onUnlocked }: { displayName: string; onUnlocked: () => void }) {
+export function LockScreen({
+  displayName,
+  userId,
+  onUnlocked,
+}: {
+  displayName: string;
+  userId: string;
+  onUnlocked: () => void;
+}) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -73,11 +82,7 @@ export function LockScreen({ displayName, onUnlocked }: { displayName: string; o
             {t("auth.lock.submit")}
           </Button>
         </form>
-        <form action={signOut} className="mt-3">
-          <Button type="submit" variant="ghost" className="w-full">
-            {t("auth.lock.notYou")}
-          </Button>
-        </form>
+        <SignOutButton userId={userId} variant="ghost" label={t("auth.lock.notYou")} />
       </section>
     </div>
   );

@@ -1,18 +1,17 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { HeartPulse, Lock, LogOut, UserRound } from "lucide-react";
+import { HeartPulse, Lock, UserRound } from "lucide-react";
 import { Sidebar } from "@/components/Sidebar";
-import { Button } from "@/components/ui/button";
 import { ConnectionProvider, LiveConnectionChip } from "@/components/connection/ConnectionProvider";
 import { t } from "@/lib/i18n";
 import { serverEnv } from "@/server/config/env";
 import { requireSignedIn } from "@/server/http/guard";
 import { currentIdleMs } from "@/server/services/auth/session";
-import { signOut } from "./actions";
 import { AccountMenu } from "./_components/AccountMenu";
 import { IdleLock } from "./_components/IdleLock";
 import { LockedPage } from "./_components/LockedPage";
 import { RoleSwitcher } from "./_components/RoleSwitcher";
+import { SignOutButton } from "./_components/SignOutButton";
 import { navFor } from "./_components/nav";
 
 export const dynamic = "force-dynamic";
@@ -58,10 +57,10 @@ export default async function StaffLayout({ children }: { children: ReactNode })
       {session.status === "locked" ? (
         <div className="flex min-h-dvh flex-col">
           {lockedFrame}
-          <LockedPage displayName={name} />
+          <LockedPage displayName={name} userId={session.user.id} />
         </div>
       ) : (
-        <IdleLock idleMs={idleMs} displayName={name} lockedFrame={lockedFrame}>
+        <IdleLock idleMs={idleMs} displayName={name} userId={session.user.id} lockedFrame={lockedFrame}>
           <div className="flex min-h-dvh flex-col md:flex-row">
             <Sidebar
               label={t("staff.nav")}
@@ -86,12 +85,7 @@ export default async function StaffLayout({ children }: { children: ReactNode })
                     {t("staff.account")}
                   </Link>
                   <RoleSwitcher roles={session.user.roles} active={session.role} />
-                  <form action={signOut} className="border-t border-border pt-3">
-                    <Button type="submit" variant="secondary" className="w-full">
-                      <LogOut aria-hidden="true" />
-                      {t("staff.signOut")}
-                    </Button>
-                  </form>
+                  <SignOutButton userId={session.user.id} />
                 </AccountMenu>
               </header>
               <main className="w-full flex-1 px-4 py-8 md:px-8">

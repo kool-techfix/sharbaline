@@ -160,6 +160,7 @@ export const FIXTURES: Record<string, Fixture> = {
     permission: { resource: "consultation_notes", action: "update" },
     input: async (t) => ({ ...(await anOpenVisit(t)), baseVersionId: null, fields: noteFields }),
   },
+  "auth.local_draft_key": { permission: { resource: "consultation_notes", action: "create" }, input: async () => ({}) },
   "notes.draft_discard": { permission: { resource: "consultation_notes", action: "update" }, input: anOpenVisit },
   "clinical.summary": { permission: { resource: "visits", action: "read" }, input: aPatient },
   "clinical.visit": { permission: { resource: "visits", action: "read" }, input: anOpenVisit },

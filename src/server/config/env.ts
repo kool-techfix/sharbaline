@@ -34,6 +34,11 @@ const schema = z
     /** AES-256-GCM key for TOTP secrets: exactly 32 bytes. Generate: openssl rand -base64 32 */
     MFA_ENCRYPTION_KEY: base64Key(32, 32),
     MFA_ENCRYPTION_KEY_VERSION: z.coerce.number().int().min(1).default(1),
+    /**
+     * Secret the per-device keys for encrypted local drafts are derived from (D-041): exactly
+     * 32 bytes. Losing it only loses typing that never reached the server. Generate: openssl rand -base64 32
+     */
+    LOCAL_DRAFT_KEY: base64Key(32, 32),
     /** Name shown in authenticator apps. Defaults to "HMS · <hospital name>". */
     TOTP_ISSUER: z.string().trim().min(1).max(60).optional(),
 
