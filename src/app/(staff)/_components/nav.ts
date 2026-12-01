@@ -21,6 +21,12 @@ export function navFor(role: Role): NavItem[] {
       { href: "/nurse/patients", label: t("staff.patients"), icon: "patients" },
     ];
   }
+  if (role === "doctor") {
+    return [
+      { href: ROLE_HOME[role], label: t("staff.queue"), icon: "queue" },
+      { href: "/doctor/patients", label: t("staff.patients"), icon: "patients" },
+    ];
+  }
   if (role === "admin") {
     return [
       { href: ROLE_HOME[role], label: t("staff.home"), icon: "home" },

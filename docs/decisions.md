@@ -545,3 +545,52 @@ There's no design PNG for the nurse, so these screens follow the patterns of the
 - **The auto-lock note gives the setting** ("Auto-lock in 15 min"), not a live countdown. A ticking timer would distract, and it would be hard to make accessible.
 
 **Consequences.** E2E tests open the account menu before reaching My account, role switching or Sign out (`openAccountMenu` in `tests/e2e/fixtures.ts`), and a keyboard test covers opening, Escape, focus return and closing on Tab or navigation.
+
+## D-040 · Doctor consultation screens (M3)
+2026-12-01 · Accepted · Project lead
+
+**Context.** The consultation services exist from D-037. This adds the doctor's screens on top of them: no schema or service changes. The reference is `Doctor-consultation-Notes-visit-history.png`.
+
+**Doctor home is today's queue,** like the nurse's (D-038), and keeps the "Welcome" heading.
+- Patients waiting, or waiting for a doctor, get **See patient**. It joins the visit the nurse opened (or opens one) and makes this doctor the attending doctor, so the patient shows as "With doctor".
+- Patients already with a doctor get **Continue**.
+- Navigation: **Today's queue** and **Patients**, the same audited search as the nurse.
+
+**See patient is two calls.** It calls `openVisit`, then `takeVisit` when a visit was already open. Both are idempotent. If the second fails, the visit is left open but not taken, which is harmless, and a retry finishes it. A combined service would add a service, tests and a matrix entry for no real gain.
+
+**The consultation page:**
+- the header with allergy chips;
+- **Today's visit:** visit details, the nurse's vitals (read only, since doctors don't record vitals, scope §4.1), the note, and **Close visit**;
+- **Allergies**, with the same controls as the nurse. Doctors may record and correct allergies (scope §4.1), so the allergy controls and actions moved to shared clinical components;
+- **Earlier visits:** a timeline, newest first. Each visit expands to show the complaint, diagnosis and vitals, with a link to that visit's full notes.
+
+If no doctor has taken the open visit, **Take over this visit** is offered. That covers a visit opened outside the queue, which the queue can't show.
+
+**The note:**
+- **Five fields:** presenting complaint, history, examination, diagnosis and plan. These are the fields the scope and the service use. The PNG's single "Clinical note" box would lose diagnosis as its own field, which the timeline shows.
+- **Autosave:** typing autosaves to the doctor's own server draft (D-011) two seconds after a pause. It also saves when a field loses focus, when the tab is hidden and when leaving the page. A failed save is retried every 15 s.
+- **Saved indicator:** it shows "Unsaved changes", "Saving draft…", "Draft saved at 10:42" or "Draft not saved", with an icon and text. Only the outcomes are announced to screen readers.
+- **Revisions:** edits are counted, so an edit made while a save is in flight is never marked as saved (`src/lib/autosave.ts`).
+- **Save note** makes a new version from the one the doctor started on. **Discard draft** asks for confirmation on the page.
+- **Stale drafts:** a restored draft that started before someone else's newer version says so.
+- **Shared limits:** the field list and limits come from one module (`src/lib/domain/notes.ts`), shared with the service.
+
+**Conflicts.** If two doctors save from the same starting point, both versions are kept (D-037). The page shows them side by side, part by part, with "Different" beside each part that differs (text, not colour alone). The doctor combines them in the editor, which starts from the newest version, and saves. Saving from the newest version resolves the conflict.
+
+**Versions and addenda.**
+- Every version stays viewable under **Note versions**, newest first and expandable.
+- A closed visit's page (`/doctor/patients/[id]/visits/[visitId]`) shows its vitals, every version, and an **Add to the note** editor for a late addendum (D-037).
+- The open visit stays on the patient page.
+
+**Closing** asks for confirmation on the page, never with a browser dialog. It warns if the doctor still has an unsaved draft, because a draft is not part of the record.
+
+**URLs** carry only opaque ids and fixed words (`?note=saved|conflict|discarded`, `?visit=closed`), which show a status message after the page reloads (rule 2).
+
+**The idle lock needs no change.** The lock removes the page, but autosave runs two seconds after typing stops, and the lock comes after 10 idle minutes, so nothing typed is lost to the lock. The one way to lose typing is autosave failing because the server can't be reached. That is the encrypted local draft (D-013), which comes in the next PR.
+
+**Deviations from the PNG** (D-021):
+- No Test orders or Prescriptions tabs and no "Send to pharmacy and lab" button. These arrive with M4 and M5b.
+- No Documents link (M6).
+- No top-bar patient search, bell or "Last synced" (D-039).
+- Five note fields instead of one box (see above).
+- No "Sample record" or "Access is logged" labels. Every read is audited by the services anyway (rule 7).

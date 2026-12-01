@@ -10,6 +10,8 @@ import path from "node:path";
 import { connectionUrl, ensureDatabase, ensureRoles, runPrisma, startCluster } from "../db/cluster";
 import { freePort } from "../db/free-port";
 import {
+  E2E_CONFLICT_PATIENT,
+  E2E_DOCTOR_PATIENT,
   E2E_IDLE_SECONDS,
   E2E_PASSWORD,
   E2E_NURSE_PATIENT,
@@ -58,6 +60,8 @@ const { hashRecoveryCode, normalizeRecoveryCode } = await import("@/server/auth/
 const { uuidv7 } = await import("@/lib/ids");
 const { registerPatient } = await import("@/server/services/patients/register");
 const { addToQueue } = await import("@/server/services/queue/queue");
+const { openVisit, sendToDoctor } = await import("@/server/services/clinical/visits");
+const { recordVitals } = await import("@/server/services/clinical/vitals");
 
 const db = createDb(appEnv.DATABASE_URL);
 const totpSecret = Buffer.from(Secret.fromBase32(E2E_TOTP_SECRET).bytes);
@@ -139,6 +143,56 @@ await seedPatient(E2E_PATIENT, "female");
 // The nurse test starts this patient's visit from today's queue.
 const queued = await addToQueue(frontDeskCtx(), { id: uuidv7(), patientId: await seedPatient(E2E_NURSE_PATIENT, "male") }, db);
 if (!queued.ok) throw new Error(`e2e seed: queueing failed (${queued.reasonCode})`);
+
+// The doctor test sees this patient after a nurse has recorded vitals and sent them on.
+const nurseCtx = () => ({
+  actor: { kind: "user" as const, userId: userIds.get(E2E_USERS.nurseKeyboard.staffId)!, role: "nurse" as const, sessionId: uuidv7() },
+  requestId: "e2e-seed",
+  ip: null,
+  deviceId: null,
+});
+const expectOk = <T,>(outcome: { ok: true; value: T } | { ok: false; reasonCode: string }, what: string): T => {
+  if (!outcome.ok) throw new Error(`e2e seed: ${what} failed (${outcome.reasonCode})`);
+  return outcome.value;
+};
+const doctorPatientId = await seedPatient(E2E_DOCTOR_PATIENT, "female");
+expectOk(await addToQueue(frontDeskCtx(), { id: uuidv7(), patientId: doctorPatientId }, db), "queueing");
+const doctorVisit = expectOk(
+  await openVisit(nurseCtx(), { id: uuidv7(), patientId: doctorPatientId, visitType: "outpatient" }, db),
+  "opening a visit",
+);
+const noMeasurements = {
+  temperatureC: null,
+  pulseBpm: null,
+  respRate: null,
+  bpSystolic: null,
+  bpDiastolic: null,
+  spo2Pct: null,
+  weightKg: null,
+  heightCm: null,
+  note: null,
+};
+expectOk(
+  await recordVitals(
+    nurseCtx(),
+    {
+      id: uuidv7(),
+      visitId: doctorVisit.visitId,
+      patientId: doctorPatientId,
+      measurements: { ...noMeasurements, temperatureC: 38.4, pulseBpm: 96 },
+    },
+    db,
+  ),
+  "recording vitals",
+);
+expectOk(await sendToDoctor(nurseCtx(), { visitId: doctorVisit.visitId, patientId: doctorPatientId }, db), "sending to doctor");
+
+// Two doctors write notes on this patient's open visit at the same time.
+const conflictPatientId = await seedPatient(E2E_CONFLICT_PATIENT, "female");
+expectOk(
+  await openVisit(nurseCtx(), { id: uuidv7(), patientId: conflictPatientId, visitType: "outpatient" }, db),
+  "opening a visit",
+);
 await db.$disconnect();
 
 const next = spawn(path.resolve("node_modules/.bin/next"), ["start", "-p", String(port)], {
