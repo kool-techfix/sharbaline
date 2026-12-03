@@ -60,6 +60,7 @@ pnpm db:seed            # load SYNTHETIC seed data: one demo user per role (refu
 pnpm admin:bootstrap    # create the FIRST admin on a new install (runbook: docs/runbooks/admin-bootstrap.md)
 pnpm admin:recover      # last resort: the ONLY admin lost their authenticator (runbook: docs/runbooks/lost-mfa-device.md)
 pnpm perf:patient-search # 100k synthetic patients on a throwaway DB; search p95 must be < 1 s (D-032)
+pnpm stock:check        # stock ledger invariant: every batch's quantity equals its ledger sum (D-042)
 docker compose up       # full on-site stack [TODO: deploy PR]
 ```
 

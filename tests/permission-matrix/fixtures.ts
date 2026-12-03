@@ -9,6 +9,8 @@ import { recordAllergy } from "@/server/services/clinical/allergies";
 import { openVisit } from "@/server/services/clinical/visits";
 import { recordVitals } from "@/server/services/clinical/vitals";
 import { addToQueue } from "@/server/services/queue/queue";
+import { startStockTake } from "@/server/services/pharmacy/stock-take";
+import { expiredBatch, flaggedAdjustment, makeDrug, receive } from "../integration/helpers/pharmacy";
 
 /**
  * The expected permission and a valid input for every PROTECTED service, keyed by its audit
@@ -71,6 +73,26 @@ const anAllergy = async (t: TestDatabase) => {
   if (!outcome.ok) throw new Error("fixture: allergy not recorded");
   return { patientId, supersedesId: id };
 };
+/** A drug with one batch of 20 units. */
+const aBatch = async (t: TestDatabase) => {
+  const drugId = await makeDrug(t);
+  return { drugId, ...(await receive(t, drugId, 20)) };
+};
+/** The open stock take (started if there is none). */
+const openStockTake = async (t: TestDatabase) => {
+  const outcome = await startStockTake(userContext("pharmacist"), { id: uuidv7() }, t.db);
+  if (!outcome.ok) throw new Error("fixture: stock take did not start");
+  return outcome.value.stockTakeId;
+};
+const groupInput = async () => ({ id: uuidv7(), name: `Matrix group ${uuidv7().slice(-12)}` });
+const drugFields = () => ({
+  genericName: `Matrixamol ${uuidv7().slice(-12)}`,
+  strength: "250 mg",
+  form: "tablet",
+  dispensingUnit: "tablet",
+  lowStockThreshold: 5,
+});
+const readStock: Permission = { resource: "stock", action: "read" };
 const noteFields = { presentingComplaint: "Synthetic fever for two days", history: null, examination: null, diagnosisText: null, plan: null };
 const newAccount = async () => ({
   id: uuidv7(),
@@ -182,6 +204,54 @@ export const FIXTURES: Record<string, Fixture> = {
   "break_glass.review": {
     permission: { resource: "break_glass", action: "review" },
     input: async (t) => ({ id: uuidv7(), eventId: await anEvent(t), outcome: "appropriate", comment: null }),
+  },
+  "pharmacy.alternative_group.create": { permission: { resource: "stock", action: "create" }, input: groupInput },
+  "pharmacy.allergen_group.create": { permission: { resource: "stock", action: "create" }, input: groupInput },
+  "pharmacy.drug.create": {
+    permission: { resource: "stock", action: "create" },
+    input: async () => ({ id: uuidv7(), ...drugFields() }),
+  },
+  "pharmacy.drug.update": {
+    permission: { resource: "stock", action: "update" },
+    input: async (t) => ({ drugId: await makeDrug(t), isActive: true, ...drugFields() }),
+  },
+  "pharmacy.stock.overview": { permission: readStock, input: async () => ({}) },
+  "pharmacy.drug.ledger": { permission: readStock, input: async (t) => ({ drugId: await makeDrug(t) }) },
+  "pharmacy.stock.receive": {
+    permission: { resource: "stock", action: "create" },
+    input: async (t) => ({
+      id: uuidv7(),
+      drugId: await makeDrug(t),
+      batchNumber: "MX-001",
+      expiryDate: "2099-12-31",
+      quantity: 10,
+    }),
+  },
+  "pharmacy.stock.adjust": {
+    permission: { resource: "stock_corrections", action: "create" },
+    input: async (t) => ({ id: uuidv7(), batchId: (await aBatch(t)).batchId, quantityDelta: -1, reason: "Synthetic: broken" }),
+  },
+  "pharmacy.stock.write_off_expired": {
+    permission: { resource: "stock", action: "update" },
+    input: async (t) => ({ id: uuidv7(), batchId: await expiredBatch(t, await makeDrug(t), 5) }),
+  },
+  "pharmacy.stock_take.start": { permission: { resource: "stock", action: "create" }, input: async () => ({ id: uuidv7() }) },
+  "pharmacy.stock_take.count": {
+    permission: { resource: "stock", action: "update" },
+    input: async (t) => ({ stockTakeId: await openStockTake(t), batchId: (await aBatch(t)).batchId, countedQuantity: 20 }),
+  },
+  "pharmacy.stock_take.complete": {
+    permission: { resource: "stock_corrections", action: "create" },
+    input: async (t) => ({ stockTakeId: await openStockTake(t) }),
+  },
+  "pharmacy.stock_take.current": { permission: readStock, input: async () => ({}) },
+  "pharmacy.corrections.list": {
+    permission: { resource: "stock_corrections", action: "read" },
+    input: async () => ({ status: "awaiting" }),
+  },
+  "pharmacy.corrections.review": {
+    permission: { resource: "stock_corrections", action: "review" },
+    input: async (t) => ({ id: uuidv7(), movementId: (await flaggedAdjustment(t)).movementId, outcome: "accepted" }),
   },
 };
 

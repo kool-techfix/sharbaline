@@ -202,8 +202,9 @@ UnfilledEvent [AO]
 ```
 
 **What the database and the service enforce:**
-- **Stock never goes negative.** A dispense locks the drug's unexpired batches with `SELECT … FOR UPDATE ORDER BY expiry_date` (FEFO; D-006). In one transaction it allocates the quantity, inserts the movements, updates the `quantity_on_hand` cache, inserts the `DispenseRecord`, updates the item status and writes the audit entry. `CHECK (quantity_on_hand >= 0)` is the database backstop.
-- **Ledger invariant.** For every batch, `quantity_on_hand = SUM(quantity_delta)`. It's covered by tests, and a nightly job checks it and alerts on drift.
+- **Stock never goes negative.** A dispense locks the drug's unexpired batches with `SELECT … FOR UPDATE ORDER BY expiry_date` (FEFO; D-006). In one transaction it allocates the quantity, inserts the movements, inserts the `DispenseRecord`, updates the item status and writes the audit entry. The `stock_movement` insert trigger moves the `quantity_on_hand` cache; nothing else may (D-042). `CHECK (quantity_on_hand >= 0)` is the database backstop.
+- **Ledger invariant.** For every batch, `quantity_on_hand = SUM(quantity_delta)`. The `stock_ledger_drift` view lists any batch where it doesn't hold; `pnpm stock:check` reads it, the tests check it, and a nightly job will run it and alert on drift (deploy slice).
+- **Review.** Every `adjust` movement is flagged for admin review, and only those (D-042). `StockTakeCount` (PK stock_take_id + batch_id: counted_quantity, expected_quantity, counted_by, counted_at) keeps each count while a stock take is open.
 - **Availability** (`in`/`low`/`out`) is computed only from unexpired batches against `low_stock_threshold`.
 - **Item state changes** (cancel, amend, dispense) lock the `PrescriptionItem` row. Cancel and amend require `status = pending` and no `DispenseRecord` (D-009).
 - **Substitution:** `dispensed_drug_id` must share the item drug's `alternative_group_id`, and `substitution_reason` is required.
@@ -236,8 +237,8 @@ Each slice: its own branch → plan → UI + API + DB → tests → review → m
 | 1 | **M1 Auth, roles, audit** | Login, TOTP, auto-lock/unlock, sessions, lockout, role navigation and switching, admin users, optional MFA self-enrollment. Permission-matrix test generator. |
 | 2 | **M2 Patient registry** | Patient numbers (prefix + sequence + Damm digit), legacy card number, registration, duplicate warning and override log, search, QR scan, CR80 card, daily queue. 100k synthetic seed to check search < 1 s. |
 | 2b | **Break-glass** (from M1; D-028) | Event and review tables (append-only, FK to patient), kernel support, reason dialog on the patient page, admin review screen. |
-| 3 | **M5a Pharmacy core** | *Needs the re-exported Pharmacy-Stock.png.* Drug catalogue, alternative and allergen groups, batches, ledger, receive, stock-take, adjust, expire, compensating entries and admin review, alerts. SSE realtime channel. Concurrency and invariant tests. |
-| 4 | **M3 Consultation + M5b Prescribing/Dispensing** | Visits, nurse vitals (with entered-in-error), allergies, versioned notes and conflict handling, encrypted local draft autosave (D-013), prescribing with live availability, alternatives and allergy override, cancel/amend while pending, dispensing queue with acknowledge/dispense/partial/substitute/unavailable, unfilled log. |
+| 3 | **M5a Pharmacy core** | Stock screens designed by us: Pharmacy-Stock.png is blank (D-042). Drug catalogue, alternative and allergen groups, batches, ledger, receive, stock-take, adjust, expire, compensating entries and admin review, alerts. Concurrency and invariant tests. (SSE moved to M5b.) |
+| 4 | **M3 Consultation + M5b Prescribing/Dispensing** | SSE realtime channel (from M5a, D-042). Visits, nurse vitals (with entered-in-error), allergies, versioned notes and conflict handling, encrypted local draft autosave (D-013), prescribing with live availability, alternatives and allergy override, cancel/amend while pending, dispensing queue with acknowledge/dispense/partial/substitute/unavailable, unfilled log. |
 | 5 | **M4 Lab** | Test catalogue, order queue, result drafts, release, SSE to the doctor, "new result" indicator. |
 | 6 | **M6 Scanned documents** | Upload with background progress, checksum check, lazy-loaded viewer, folder status and priority, void/restore. |
 | 7 | **M7 Admin dashboard and reports** | Status cards, audit viewer, filled vs unfilled, stock and expiry reports. |

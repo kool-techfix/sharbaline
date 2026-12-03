@@ -27,7 +27,8 @@
     "postinstall": "prisma generate",
     "admin:bootstrap": "tsx --conditions=react-server scripts/admin-bootstrap.ts",
     "admin:recover": "tsx --conditions=react-server scripts/admin-recover.ts",
-    "perf:patient-search": "tsx --conditions=react-server scripts/perf/patient-search.ts"
+    "perf:patient-search": "tsx --conditions=react-server scripts/perf/patient-search.ts",
+    "stock:check": "tsx scripts/stock-check.ts"
   },
   "dependencies": {
     "@node-rs/argon2": "2.2.2",
