@@ -185,12 +185,10 @@ test("a local copy typed on an older draft is offered, not applied silently", as
   // The first tab types on top of the draft it last saw: kept on this computer only.
   await page.getByLabel("Examination (optional)").fill("Neck stiff on flexion");
   await expect(page.getByText(LOCAL_SAVED)).toBeVisible({ timeout: 10_000 });
-  // Leave while the server is still cut, so the editor's last-chance save on leaving fails as it
-  // would for real. page.close() would let that save through: Playwright stops routing a closing page.
-  await page.goto("about:blank");
-  await page.close();
 
-  // Reopened: the server's draft moved on, so the doctor is asked which text to keep.
+  // Opened again in a new tab on this computer: the server's draft moved on, so the doctor is
+  // asked which text to keep. The cut-off tab stays open (and cut off) to the end: unloading it
+  // fires a last save on leaving, which Playwright's routing doesn't reliably block on CI.
   const reopened = await page.context().newPage();
   await reopened.goto(url);
   await expect(reopened.getByText("This computer has typing that never reached the server")).toBeVisible();
