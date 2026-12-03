@@ -630,3 +630,39 @@ Rejected:
 **Deploy:** production needs `LOCAL_DRAFT_KEY` (32 bytes, base64). Back it up with the other server secrets (`docs/runbooks/auth-key-backup.md`); losing it only loses typing that never reached the server.
 
 **Not in this change:** the service worker and the read-only cache of recent patients (slice 8), and prescription and lab-result drafts, which will use the same store.
+
+## D-042 · Pharmacy core (M5a): ledger, review, expiry, and no stock design
+2026-12-03 · Accepted · Project lead
+
+**No stock design.** `docs/design/Pharmacy-Stock.png` has been blank (all white) since the first commit. The stock screens (PR 2 of M5a) are designed by us. They follow `Pharmacy-Dispensing.png` and the other screens for layout and look, and the scope for content. No re-export is needed to proceed; if the client sends one later, it's a reference like the others (D-021).
+
+**Ledger.**
+- Stock is held per batch (D-006). `stock_batch.quantity_on_hand` is a cache. It is changed only by the `stock_movement` insert trigger, in the same statement as the ledger row. A guard refuses any other change to it, and a batch is created empty.
+- `CHECK (quantity_on_hand >= 0)` is the last line of defence. Before that, services lock the batch row (`FOR UPDATE`) and refuse with "insufficient stock".
+- `stock_ledger_drift` lists every batch whose cache differs from its ledger, and should always be empty. `pnpm stock:check` reads it and exits 1 on drift. The tests check it; the nightly run comes with the deploy slice.
+- This differs from the architecture's first sketch, where the service updated the cache. A trigger means no code path can forget to.
+
+**What goes to admin review.** Every manual adjustment (`adjust` movement) is flagged, enforced by `CHECK (requires_review = (type = 'adjust'))`. That covers:
+- corrections of an earlier movement, including dispensing errors (D-009);
+- breakage and loss;
+- stock-take differences.
+
+Receiving and expiry write-offs are not flagged: the delivery and the expiry date are their evidence. An admin reviews each flagged movement once, never their own (checked by the service and the database). The review is "accepted" or "queried"; a query needs a comment.
+
+**Quantities** are whole dispensing units (tablet, capsule, bottle, vial), set per drug. There are no fractions. A drug sold by the strip or bottle uses that as its unit.
+
+**Expiry.**
+- A batch is usable through its expiry date (hospital calendar, `Africa/Lagos`) and expired from the next day.
+- Expired batches never count as available. The database refuses to dispense from them.
+- They stay on hand, shown as "expired, to be written off", until the pharmacist writes the whole batch off with an `expire` movement.
+- A batch already expired on arrival can't be received.
+
+**Stock take.**
+- One is open at a time.
+- Each count records what the system held at that moment. Completing the stock take applies `counted − held when counted` as flagged adjustments, so dispensing between counting and completing isn't mistaken for a loss.
+- If stock moved so that a difference no longer fits, nothing is applied and those batches are named for a recount.
+- Batches found on the shelf that the system doesn't know about are received, not counted.
+
+**Who sees what.** Pharmacist and admin see quantities, batches, the ledger and alerts. Doctor and nurse hold stock "read" but get each active drug's availability only (in / low / out). Ledger and stock-take reads return "availability only" to them.
+
+**Moved to M5b:** the SSE live-update channel. Nothing in M5a needs to push; its first consumer is the dispensing queue and live availability while prescribing.

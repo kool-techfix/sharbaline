@@ -575,3 +575,175 @@ model LocalDraftKey {
   @@id([userId, deviceId])
   @@map("local_draft_key")
 }
+
+// ───────────────────────────── Pharmacy core (M5a; D-006, D-009, D-042) ─────────────────────────────
+
+/// Drugs that can stand in for each other (same generic or class). Substitution at dispensing
+/// stays inside one group (D-009); prescribing suggests the group's other drugs.
+model DrugAlternativeGroup {
+  id        String   @id @db.Uuid
+  name      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  drugs Drug[]
+
+  @@map("drug_alternative_group")
+}
+
+/// What a patient allergy is matched against when prescribing (M5b, D-005), e.g. "Penicillins".
+model AllergenGroup {
+  id        String   @id @db.Uuid
+  name      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  drugs DrugAllergen[]
+
+  @@map("allergen_group")
+}
+
+/// The drug catalogue. Never deleted: a drug no longer stocked is made inactive. Quantities are
+/// whole dispensing units (D-042).
+model Drug {
+  id                 String   @id @db.Uuid
+  genericName        String   @map("generic_name")
+  brandName          String?  @map("brand_name")
+  strength           String
+  form               String
+  /// The unit stock is counted and dispensed in, e.g. "tablet", "100 ml bottle".
+  dispensingUnit     String   @map("dispensing_unit")
+  alternativeGroupId String?  @map("alternative_group_id") @db.Uuid
+  /// Available stock at or below this is "Low stock".
+  lowStockThreshold  Int      @map("low_stock_threshold")
+  isActive           Boolean  @default(true) @map("is_active")
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  alternativeGroup DrugAlternativeGroup? @relation(fields: [alternativeGroupId], references: [id], onDelete: Restrict)
+  allergens        DrugAllergen[]
+  batches          StockBatch[]
+  movements        StockMovement[]
+
+  @@index([alternativeGroupId])
+  @@map("drug")
+}
+
+model DrugAllergen {
+  drugId          String @map("drug_id") @db.Uuid
+  allergenGroupId String @map("allergen_group_id") @db.Uuid
+
+  drug          Drug          @relation(fields: [drugId], references: [id], onDelete: Restrict)
+  allergenGroup AllergenGroup @relation(fields: [allergenGroupId], references: [id], onDelete: Restrict)
+
+  @@id([drugId, allergenGroupId])
+  @@index([allergenGroupId])
+  @@map("drug_allergen")
+}
+
+/// Stock is held per batch (D-006). quantity_on_hand is a cache of the batch's ledger: only the
+/// stock_movement trigger changes it, CHECK (>= 0) is the backstop against going negative.
+model StockBatch {
+  id             String   @id @db.Uuid
+  drugId         String   @map("drug_id") @db.Uuid
+  batchNumber    String   @map("batch_number")
+  /// Usable through this date (hospital time); expired from the day after.
+  expiryDate     DateTime @map("expiry_date") @db.Date
+  supplier       String?
+  receivedAt     DateTime @default(now()) @map("received_at") @db.Timestamptz(6)
+  quantityOnHand Int      @default(0) @map("quantity_on_hand")
+
+  drug       Drug             @relation(fields: [drugId], references: [id], onDelete: Restrict)
+  movements  StockMovement[]
+  takeCounts StockTakeCount[]
+
+  @@unique([drugId, batchNumber, expiryDate])
+  @@index([drugId, expiryDate])
+  @@map("stock_batch")
+}
+
+enum StockMovementType {
+  receive
+  dispense
+  adjust
+  expire
+}
+
+/// Append-only ledger (rule 10). Every change to a batch's quantity is one row here; the batch's
+/// quantity_on_hand always equals the sum of its rows. Manual adjustments (including stock-take
+/// differences and corrections of an earlier movement) are flagged for admin review (D-042).
+model StockMovement {
+  id                 String            @id @db.Uuid
+  batchId            String            @map("batch_id") @db.Uuid
+  drugId             String            @map("drug_id") @db.Uuid
+  type               StockMovementType
+  quantityDelta      Int               @map("quantity_delta")
+  reason             String?
+  stockTakeId        String?           @map("stock_take_id") @db.Uuid
+  correctsMovementId String?           @map("corrects_movement_id") @db.Uuid
+  requiresReview     Boolean           @map("requires_review")
+  actorId            String            @map("actor_id") @db.Uuid
+  occurredAt         DateTime          @default(now()) @map("occurred_at") @db.Timestamptz(6)
+
+  batch       StockBatch           @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  drug        Drug                 @relation(fields: [drugId], references: [id], onDelete: Restrict)
+  stockTake   StockTake?           @relation(fields: [stockTakeId], references: [id], onDelete: Restrict)
+  corrects    StockMovement?       @relation("MovementCorrection", fields: [correctsMovementId], references: [id], onDelete: Restrict)
+  correctedBy StockMovement[]      @relation("MovementCorrection")
+  review      StockMovementReview?
+
+  @@index([batchId, occurredAt])
+  @@index([drugId, occurredAt])
+  @@index([occurredAt])
+  @@map("stock_movement")
+}
+
+enum StockReviewOutcome {
+  accepted
+  queried
+}
+
+/// Append-only. An admin's review of a flagged movement: once per movement, never their own.
+model StockMovementReview {
+  id         String             @id @db.Uuid
+  movementId String             @unique @map("movement_id") @db.Uuid
+  reviewerId String             @map("reviewer_id") @db.Uuid
+  outcome    StockReviewOutcome
+  comment    String?
+  reviewedAt DateTime           @default(now()) @map("reviewed_at") @db.Timestamptz(6)
+
+  movement StockMovement @relation(fields: [movementId], references: [id], onDelete: Restrict)
+
+  @@map("stock_movement_review")
+}
+
+/// A guided stock count. One open at a time. Counts are recorded per batch while it's open;
+/// completing it turns each difference into an adjust movement.
+model StockTake {
+  id            String    @id @db.Uuid
+  startedById   String    @map("started_by_id") @db.Uuid
+  startedAt     DateTime  @default(now()) @map("started_at") @db.Timestamptz(6)
+  completedById String?   @map("completed_by_id") @db.Uuid
+  completedAt   DateTime? @map("completed_at") @db.Timestamptz(6)
+
+  counts    StockTakeCount[]
+  movements StockMovement[]
+
+  @@map("stock_take")
+}
+
+/// One batch counted in a stock take. expected_quantity is what the system held when it was
+/// counted, so dispensing between counting and completing doesn't show up as a difference.
+/// Recounting replaces the row while the stock take is open; after that it never changes.
+model StockTakeCount {
+  stockTakeId      String   @map("stock_take_id") @db.Uuid
+  batchId          String   @map("batch_id") @db.Uuid
+  countedQuantity  Int      @map("counted_quantity")
+  expectedQuantity Int      @map("expected_quantity")
+  countedById      String   @map("counted_by_id") @db.Uuid
+  countedAt        DateTime @default(now()) @map("counted_at") @db.Timestamptz(6)
+
+  stockTake StockTake  @relation(fields: [stockTakeId], references: [id], onDelete: Restrict)
+  batch     StockBatch @relation(fields: [batchId], references: [id], onDelete: Restrict)
+
+  @@id([stockTakeId, batchId])
+  @@map("stock_take_count")
+}
