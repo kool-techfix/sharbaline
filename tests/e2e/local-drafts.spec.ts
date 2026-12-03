@@ -1,9 +1,17 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import AxeBuilder from "@axe-core/playwright";
 import { chromium, expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { Secret, TOTP } from "otpauth";
-import { E2E_LOCAL_DRAFT_PATIENT, E2E_PASSWORD, E2E_TOTP_SECRET, E2E_USERS, openAccountMenu } from "./fixtures";
+import {
+  E2E_LOCAL_CHOICE_PATIENT,
+  E2E_LOCAL_DRAFT_PATIENT,
+  E2E_PASSWORD,
+  E2E_TOTP_SECRET,
+  E2E_USERS,
+  openAccountMenu,
+} from "./fixtures";
 
 /*
  * Encrypted local drafts (D-013, D-041; scope §5 M3: "kill the browser mid-note, the draft is
@@ -12,9 +20,17 @@ import { E2E_LOCAL_DRAFT_PATIENT, E2E_PASSWORD, E2E_TOTP_SECRET, E2E_USERS, open
  * server up. Signing out wipes it. A persistent profile stands in for the workstation's disk.
  */
 
-const name = `${E2E_LOCAL_DRAFT_PATIENT.surname}, ${E2E_LOCAL_DRAFT_PATIENT.firstName}`;
+const nameOf = (patient: { surname: string; firstName: string }) => `${patient.surname}, ${patient.firstName}`;
+const name = nameOf(E2E_LOCAL_DRAFT_PATIENT);
 const DB_NAME = "hms-local-drafts";
 const LOCAL_SAVED = "Saved on this computer. It will be sent when the server is back.";
+
+const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
+
+async function expectNoAxeViolations(page: Page) {
+  const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+  expect(results.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+}
 
 const totp = () =>
   new TOTP({ secret: Secret.fromBase32(E2E_TOTP_SECRET), digits: 6, period: 30, algorithm: "SHA1" }).generate();
@@ -80,6 +96,7 @@ test("typing while the server is unreachable survives the browser closing, and s
     await page.getByLabel("Examination (optional)").fill("Crackles at the right base");
     await expect(page.getByText(LOCAL_SAVED)).toBeVisible({ timeout: 10_000 });
     await expect(page.getByText("Server unreachable").first()).toBeVisible();
+    await expectNoAxeViolations(page);
 
     // What's on disk is encrypted: only opaque ids are readable.
     const raw = await page.evaluate(async (dbName) => {
@@ -113,6 +130,7 @@ test("typing while the server is unreachable survives the browser closing, and s
     await expect(page.getByLabel("Examination (optional)")).toHaveValue("Crackles at the right base");
     await expect(page.getByLabel("Presenting complaint (optional)")).toHaveValue("Cough for two weeks");
     await expect(page.getByText(/^Draft saved at \d\d:\d\d$/)).toBeVisible({ timeout: 10_000 });
+    await expectNoAxeViolations(page);
 
     // Unsent again, then signing out: warned first, and the local store is wiped.
     await cutServer(page);
@@ -121,6 +139,7 @@ test("typing while the server is unreachable survives the browser closing, and s
     await openAccountMenu(page);
     await page.getByRole("button", { name: "Sign out" }).click();
     await expect(page.getByText("Some of your typing on this computer hasn't reached the server.", { exact: false })).toBeFocused();
+    await expectNoAxeViolations(page);
     // Signing out needs the server: it says so, and the doctor tries again once it's back.
     await page.getByRole("button", { name: "Sign out and lose it" }).click();
     await expect(page.getByText("Couldn't sign out: the server can't be reached.", { exact: false })).toBeVisible();
@@ -134,4 +153,58 @@ test("typing while the server is unreachable survives the browser closing, and s
   } finally {
     await rm(profile, { recursive: true, force: true });
   }
+});
+
+test("a local copy typed on an older draft is offered, not applied silently", async ({ page }) => {
+  test.setTimeout(120_000);
+  const choiceName = nameOf(E2E_LOCAL_CHOICE_PATIENT);
+  await page.goto("/login");
+  await page.getByLabel("Staff ID or email").fill(E2E_USERS.doctorLocalChoice.staffId);
+  await page.getByLabel("Password", { exact: true }).fill(E2E_PASSWORD);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByLabel("Verification code").fill(totp());
+  await expect(page).toHaveURL(/\/doctor$/, { timeout: 15_000 });
+  await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Patients" }).click();
+  const box = page.getByRole("searchbox", { name: "Find a patient" });
+  await box.fill(E2E_LOCAL_CHOICE_PATIENT.surname);
+  await box.press("Enter");
+  await page.getByRole("link", { name: choiceName }).click();
+  await expect(page.getByRole("heading", { name: choiceName, level: 1 })).toBeVisible();
+  const url = page.url();
+  await page.getByLabel("Presenting complaint (optional)").fill("Headache since Monday");
+  await expect(page.getByText(/^Draft saved at \d\d:\d\d$/)).toBeVisible({ timeout: 10_000 });
+
+  // This tab loses the server; another tab on the same computer still has it and saves more.
+  await cutServer(page);
+  const other = await page.context().newPage();
+  await other.goto(url);
+  await other.getByLabel("Plan (optional)").fill("Review in one week");
+  await expect(other.getByText(/^Draft saved at \d\d:\d\d$/)).toBeVisible({ timeout: 10_000 });
+  await other.close();
+
+  // The first tab types on top of the draft it last saw: kept on this computer only.
+  await page.getByLabel("Examination (optional)").fill("Neck stiff on flexion");
+  await expect(page.getByText(LOCAL_SAVED)).toBeVisible({ timeout: 10_000 });
+  await page.close();
+
+  // Reopened: the server's draft moved on, so the doctor is asked which text to keep.
+  const reopened = await page.context().newPage();
+  await reopened.goto(url);
+  await expect(reopened.getByText("This computer has typing that never reached the server")).toBeVisible();
+  await expect(reopened.getByLabel("Plan (optional)")).toHaveValue("Review in one week");
+  await expect(reopened.getByLabel("Examination (optional)")).toHaveValue("");
+  await expectNoAxeViolations(reopened);
+
+  await reopened.getByRole("button", { name: "Use the text from this computer" }).click();
+  await expect(reopened.getByText("This computer has typing that never reached the server")).toHaveCount(0);
+  await expect(reopened.getByText("Restored typing that was saved on this computer", { exact: false })).toBeVisible();
+  await expect(reopened.getByLabel("Examination (optional)")).toHaveValue("Neck stiff on flexion");
+  await expect(reopened.getByLabel("Plan (optional)")).toHaveValue("");
+  await expect(reopened.getByText(/^Draft saved at \d\d:\d\d$/)).toBeVisible({ timeout: 10_000 });
+  await expectNoAxeViolations(reopened);
+
+  // It's now the server's draft, so a reload shows it with nothing left to offer.
+  await reopened.reload();
+  await expect(reopened.getByLabel("Examination (optional)")).toHaveValue("Neck stiff on flexion");
+  await expect(reopened.getByText("This computer has typing that never reached the server")).toHaveCount(0);
 });

@@ -70,6 +70,12 @@ test.describe("break-glass", () => {
     await expect(mine.getByRole("button", { name: "Save review" })).toHaveCount(0);
     await expectNoAxeViolations(page);
 
+    // They end their access early: the record locks again. Done before the second admin signs
+    // in, so this page never sits idle long enough for the short e2e idle lock (25 s) to fire.
+    await page.getByRole("link", { name: `Open patient: ${PATIENT_NAME}`, exact: false }).click();
+    await page.getByRole("button", { name: "End access now" }).click();
+    await expect(page.getByRole("button", { name: "Open clinical record (break-glass)" })).toBeVisible();
+
     // A second admin reviews it.
     const reviewerContext = await browser.newContext();
     const reviewer = await reviewerContext.newPage();
@@ -95,10 +101,6 @@ test.describe("break-glass", () => {
     await expectNoAxeViolations(reviewer);
     await reviewerContext.close();
 
-    // The first admin ends their access early: the record locks again.
-    await page.getByRole("link", { name: `Open patient: ${PATIENT_NAME}`, exact: false }).click();
-    await page.getByRole("button", { name: "End access now" }).click();
-    await expect(page.getByRole("button", { name: "Open clinical record (break-glass)" })).toBeVisible();
   });
 
   test("other roles can't open the admin patient or review screens", async ({ page }) => {

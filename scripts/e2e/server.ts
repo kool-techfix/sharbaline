@@ -12,6 +12,7 @@ import { freePort } from "../db/free-port";
 import {
   E2E_CONFLICT_PATIENT,
   E2E_DOCTOR_PATIENT,
+  E2E_LOCAL_CHOICE_PATIENT,
   E2E_LOCAL_DRAFT_PATIENT,
   E2E_IDLE_SECONDS,
   E2E_PASSWORD,
@@ -200,6 +201,11 @@ expectOk(
 const localDraftPatientId = await seedPatient(E2E_LOCAL_DRAFT_PATIENT, "male");
 expectOk(
   await openVisit(nurseCtx(), { id: uuidv7(), patientId: localDraftPatientId, visitType: "outpatient" }, db),
+  "opening a visit",
+);
+const localChoicePatientId = await seedPatient(E2E_LOCAL_CHOICE_PATIENT, "female");
+expectOk(
+  await openVisit(nurseCtx(), { id: uuidv7(), patientId: localChoicePatientId, visitType: "outpatient" }, db),
   "opening a visit",
 );
 await db.$disconnect();
